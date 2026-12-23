@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}TravelGo — Unified Cloud Travel Booking Platform{% endblock %}</title>
+  <meta name="description" content="{% block meta_description %}Search, book, and manage flights, trains, buses, and boutique hotels in one place with instant SNS booking alerts and scalable AWS DynamoDB storage.{% endblock %}" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='10' fill='%23102a3d'/%3E%3Cpath d='M24.2 25.4 22.8 18.7l2.9-2.9c1.2-1.2 1.6-2.9 1.2-3.7-.8-.4-2.5 0-3.7 1.2l-2.9 2.9-6.7-1.4c-.4-.1-.8.1-.9.4l-.2.4c-.2.4-.1.8.2 1.1l4.6 3.2-1.6 2.5h-2.5l-.8.8 2.5 1.7 1.7 2.5.8-.8v-2.5l2.5-1.6 3.2 4.6c.2.3.7.4 1.1.2l.4-.2c.3-.1.5-.5.4-.9z' fill='%23ffffff'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  {% block head %}{% endblock %}
+</head>
+<body data-authenticated="{{ '1' if current_user else '0' }}" data-mode="{{ runtime_mode }}">
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a href="{{ url_for('index') }}" class="brand" id="nav-brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/>
+          </svg>
+        </span>
+        TravelGo
+      </a>
+
+      <nav class="nav-links" id="nav-links" aria-label="Main navigation">
+        <a href="{{ url_for('search_page') }}" class="{% if request.endpoint == 'search_page' and request.args.get('type', 'all') == 'all' %}active{% endif %}">Explore</a>
+        <a href="{{ url_for('search_page', type='flight') }}" class="{% if request.args.get('type') == 'flight' %}active{% endif %}">Flights</a>
+        <a href="{{ url_for('search_page', type='train') }}" class="{% if request.args.get('type') == 'train' %}active{% endif %}">Trains</a>
+        <a href="{{ url_for('search_page', type='bus') }}" class="{% if request.args.get('type') == 'bus' %}active{% endif %}">Buses</a>
+        <a href="{{ url_for('search_page', type='hotel') }}" class="{% if request.args.get('type') == 'hotel' %}active{% endif %}">Stays</a>
+        {% if current_user %}
+          <a href="{{ url_for('bookings_page') }}" class="{% if request.endpoint == 'bookings_page' %}active{% endif %}">My Bookings</a>
+          {% if current_user.role == 'admin' %}
+            <a href="{{ url_for('admin_page') }}" class="{% if request.endpoint == 'admin_page' %}active{% endif %}">Admin</a>
+          {% endif %}
+        {% endif %}
+      </nav>
+
+      <div class="nav-actions">
+        <span class="mode-chip {% if runtime_mode == 'aws' %}is-aws{% endif %}" title="{{ 'Connected to AWS DynamoDB & SNS' if runtime_mode == 'aws' else 'Running persistent local demo mode (instance/demo_data.json)' }}">
+          <span class="dot"></span>
+          {{ 'AWS Live' if runtime_mode == 'aws' else 'Demo Mode' }}
+        </span>
+
+        {% if current_user %}
+          <button type="button" class="icon-btn" id="open-notif-btn" aria-label="Open SNS notification center">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/>
+              <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
+            </svg>
+            <span class="notif-badge hidden" id="notif-badge">0</span>
+          </button>
+          <a href="{{ url_for('profile_page') }}" class="user-pill" id="nav-profile-link">
+            <span class="user-avatar">{{ current_user.full_name[0]|upper }}</span>
+            <span>{{ current_user.full_name.split()[0] }}</span>
+          </a>
+        {% else %}
+          <a href="{{ url_for('auth_page', mode='login') }}" class="btn btn-primary btn-sm" id="nav-signin-btn">Sign in</a>
+        {% endif %}
+
+        <button type="button" class="icon-btn mobile-menu-btn" id="mobile-menu-btn" aria-label="Toggle menu">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M4 6h16M4 12h16M4 18h16"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="site-footer no-print">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <a href="{{ url_for('index') }}" class="brand" style="color:#fff;margin-bottom:12px;">
+            <span class="brand-mark" style="background:rgba(255,255,255,0.14);">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/>
+              </svg>
+            </span>
+            TravelGo
+          </a>
+          <p style="max-width:340px;margin:0;line-height:1.6;">
+            One calm, reliable platform to book flights, trains, buses, and stays—backed by Amazon DynamoDB, instant SNS alerts, least-privilege IAM, and EC2 hosting.
+          </p>
+        </div>
+        <div>
+          <h4>Travel Modes</h4>
+          <ul>
+            <li><a href="{{ url_for('search_page', type='flight') }}">Flights</a></li>
+            <li><a href="{{ url_for('search_page', type='train') }}">Express Trains</a></li>
+            <li><a href="{{ url_for('search_page', type='bus') }}">Luxury Buses</a></li>
+            <li><a href="{{ url_for('search_page', type='hotel') }}">Boutique Stays</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4>Account</h4>
+          <ul>
+            <li><a href="{{ url_for('bookings_page') }}">My Bookings</a></li>
+            <li><a href="{{ url_for('profile_page') }}">Alert Preferences</a></li>
+            <li><a href="{{ url_for('auth_page', mode='register') }}">Create Account</a></li>
+            <li><a href="{{ url_for('admin_page') }}">Admin Console</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4>Cloud Architecture</h4>
+          <ul>
+            <li>Region: {{ aws_region }}</li>
+            <li>Storage: {{ 'Amazon DynamoDB' if runtime_mode == 'aws' else 'Local JSON Demo Store' }}</li>
+            <li>Alerts: {{ 'Amazon SNS Topic' if sns_configured else 'SNS Local Simulator' }}</li>
+            <li>Auth: IAM Instance Profile</li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© 2026 TravelGo Cloud Travel Platform.</span>
+        <span>Built with Python, Flask, Boto3 &amp; AWS.</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Slide-over SNS Notification Drawer -->
+  <div class="drawer-backdrop no-print" id="drawer-backdrop"></div>
+  <aside class="drawer no-print" id="notif-drawer" aria-label="SNS Notification Log">
+    <div class="drawer-header">
+      <div>
+        <h3 style="font-size:1.08rem;">Instant Alerts</h3>
+        <span style="font-size:0.78rem;color:var(--text-muted);">{{ 'Live Amazon SNS topic' if sns_configured else 'Simulated Amazon SNS email feed' }}</span>
+      </div>
+      <button type="button" class="icon-btn" id="close-notif-btn" aria-label="Close notifications">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="drawer-body" id="drawer-body"></div>
+  </aside>
+
+  <div class="toast-stack no-print" id="toast-stack"></div>
+
+  <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

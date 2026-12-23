@@ -1,0 +1,246 @@
+{% extends "base.html" %}
+{% block title %}Search Travel — TravelGo{% endblock %}
+
+{% block content %}
+<section class="page-banner">
+  <div class="container">
+    <span class="eyebrow">Unified Search</span>
+    <h1>Find flights, trains, buses &amp; stays</h1>
+    <p>Filter live inventory across every mode and jump straight into transparent booking.</p>
+
+    <form id="search-top-form" style="margin-top:20px;">
+      <div class="search-grid">
+        <div class="field">
+          <label for="s-origin">From</label>
+          <input type="text" id="s-origin" value="{{ initial_origin }}" placeholder="Origin city…" list="s-city-list" />
+        </div>
+        <div class="field">
+          <label for="s-destination">To / Destination</label>
+          <input type="text" id="s-destination" value="{{ initial_destination }}" placeholder="Destination city…" list="s-city-list" />
+        </div>
+        <div class="field">
+          <label for="s-date">Travel / Check-in</label>
+          <input type="date" id="s-date" value="{{ initial_date }}" />
+        </div>
+        <div class="field">
+          <label for="s-guests">Seats / Rooms</label>
+          <select id="s-guests">
+            {% for n in range(1, 7) %}
+              <option value="{{ n }}" {% if initial_guests|string == n|string %}selected{% endif %}>{{ n }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <button type="submit" class="btn btn-primary btn-search" id="search-apply-btn">Update</button>
+      </div>
+      <datalist id="s-city-list">
+        <option value="Mumbai"></option><option value="Goa"></option><option value="Delhi"></option>
+        <option value="Jaipur"></option><option value="Bengaluru"></option><option value="Kochi"></option>
+        <option value="Chennai"></option><option value="Pune"></option>
+      </datalist>
+    </form>
+  </div>
+</section>
+
+<section class="container">
+  <div class="search-layout">
+    <aside class="filter-card">
+      <h3>
+        Filters
+        <button type="button" class="btn btn-ghost btn-sm" id="reset-filters-btn" style="padding:3px 8px;">Reset</button>
+      </h3>
+
+      <div class="filter-group">
+        <label>Travel Mode</label>
+        <div class="filter-chips" id="mode-filter-chips">
+          {% for val, label in [('all','All'),('flight','Flights'),('train','Trains'),('bus','Buses'),('hotel','Hotels')] %}
+            <button type="button" class="chip-btn {% if initial_type == val %}active{% endif %}" data-mode="{{ val }}">{{ label }}</button>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="filter-group">
+        <label for="s-keyword">Operator or Keyword</label>
+        <input type="text" id="s-keyword" value="{{ initial_q }}" placeholder="e.g. Vande Bharat, Volvo…" style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid var(--border-strong);" />
+      </div>
+
+      <div class="filter-group">
+        <label for="s-max-price">Max Price: <span id="max-price-label">Any</span></label>
+        <input type="range" id="s-max-price" min="500" max="10000" step="250" value="10000" style="width:100%;accent-color:var(--accent);" />
+      </div>
+
+      <div class="filter-group">
+        <label for="s-min-rating">Minimum Rating</label>
+        <select id="s-min-rating" style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid var(--border-strong);">
+          <option value="0">Any rating</option>
+          <option value="4.3">4.3+ Very Good</option>
+          <option value="4.6">4.6+ Excellent</option>
+          <option value="4.8">4.8+ Exceptional</option>
+        </select>
+      </div>
+    </aside>
+
+    <div>
+      <div class="results-bar">
+        <div id="results-count" style="font-weight:600;color:var(--navy-900);">Loading travel options…</div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <label for="s-sort" style="font-size:0.84rem;color:var(--text-muted);">Sort by</label>
+          <select id="s-sort" style="padding:7px 12px;border-radius:var(--radius-pill);border:1px solid var(--border-strong);background:var(--bg-surface);">
+            <option value="recommended">Recommended</option>
+            <option value="price_asc">Price: Low to High</option>
+            <option value="price_desc">Price: High to Low</option>
+            <option value="rating">Top Rated</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="results-list" id="results-list">
+        <div class="skeleton"></div>
+        <div class="skeleton"></div>
+        <div class="skeleton"></div>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (() => {
+    let selectedMode = "{{ initial_type or 'all' }}";
+    const listEl = document.getElementById("results-list");
+    const countEl = document.getElementById("results-count");
+    const priceSlider = document.getElementById("s-max-price");
+    const priceLabel = document.getElementById("max-price-label");
+
+    function updatePriceLabel() {
+      const val = Number(priceSlider.value);
+      priceLabel.textContent = val >= 10000 ? "Any" : TravelGo.formatINR(val);
+    }
+
+    async function loadResults() {
+      listEl.innerHTML = `<div class="skeleton"></div><div class="skeleton"></div>`;
+      const params = new URLSearchParams();
+      if (selectedMode && selectedMode !== "all") params.set("type", selectedMode);
+      const origin = document.getElementById("s-origin").value.trim();
+      const dest = document.getElementById("s-destination").value.trim();
+      const q = document.getElementById("s-keyword").value.trim();
+      const date = document.getElementById("s-date").value;
+      const guests = document.getElementById("s-guests").value;
+      const minRating = Number(document.getElementById("s-min-rating").value);
+      const maxPrice = Number(priceSlider.value);
+      const sort = document.getElementById("s-sort").value;
+
+      if (origin) params.set("origin", origin);
+      if (dest) params.set("destination", dest);
+      if (q) params.set("q", q);
+      if (guests > 1) params.set("guests", guests);
+      if (minRating > 0) params.set("min_rating", minRating);
+      if (maxPrice < 10000) params.set("max_price", maxPrice);
+      if (sort) params.set("sort", sort);
+
+      try {
+        const data = await TravelGo.api(`/api/listings?${params.toString()}`);
+        countEl.textContent = `${data.count} ${data.count === 1 ? "option" : "options"} found`;
+        if (!data.listings.length) {
+          listEl.innerHTML = `
+            <div class="empty-state">
+              <h3>No matching journeys</h3>
+              <p>Try clearing a filter, switching travel modes, or searching broader cities like Goa, Jaipur, Kochi, or Mumbai.</p>
+              <button type="button" class="btn btn-outline btn-sm" id="empty-reset-btn" style="margin-top:12px;">Clear filters</button>
+            </div>`;
+          document.getElementById("empty-reset-btn")?.addEventListener("click", resetFilters);
+          return;
+        }
+
+        listEl.innerHTML = data.listings
+          .map((item) => {
+            const detailUrl = `/listing/${encodeURIComponent(item.listing_id)}?date=${encodeURIComponent(date)}`;
+            const low = item.available_units <= 10;
+            return `
+              <article class="result-row">
+                <div class="result-row-media">
+                  <img src="${TravelGo.escapeHtml(item.image)}" alt="${TravelGo.escapeHtml(item.title)}" loading="lazy" />
+                  <div class="tag-row">
+                    <span class="pill pill-dark">${TravelGo.escapeHtml(TravelGo.modeLabel(item.travel_type))}</span>
+                  </div>
+                </div>
+                <div class="result-row-body">
+                  <div class="listing-top">
+                    <div>
+                      <h3 class="listing-title">${TravelGo.escapeHtml(item.title)}</h3>
+                      <div class="listing-op">${TravelGo.escapeHtml(item.operator)} · ${TravelGo.escapeHtml(item.code)} · ${TravelGo.escapeHtml(item.cabin_or_class)}</div>
+                    </div>
+                    <span class="rating-chip">★ ${Number(item.rating).toFixed(1)}</span>
+                  </div>
+                  <div class="route-line">
+                    <div class="route-stop">
+                      <strong>${TravelGo.escapeHtml(item.origin)}</strong>
+                      <span>${TravelGo.escapeHtml(item.departure_time)}</span>
+                    </div>
+                    <div class="route-mid">${TravelGo.escapeHtml(item.duration)} · ${TravelGo.escapeHtml(item.stops || "Direct")}</div>
+                    <div class="route-stop" style="text-align:right;">
+                      <strong>${TravelGo.escapeHtml(item.destination)}</strong>
+                      <span>${TravelGo.escapeHtml(item.arrival_time)}</span>
+                    </div>
+                  </div>
+                  <div class="amenity-list">
+                    ${(item.amenities || []).slice(0, 4).map((a) => `<span class="amenity-tag">${TravelGo.escapeHtml(a)}</span>`).join("")}
+                  </div>
+                </div>
+                <div class="result-row-cta">
+                  <div>
+                    <div class="big-price">${TravelGo.formatINR(item.price)}</div>
+                    <div style="font-size:0.75rem;color:var(--text-muted);">${item.travel_type === "hotel" ? "per night + GST" : "per traveller"}</div>
+                  </div>
+                  <div class="seats-left ${low ? "low" : ""}">${item.available_units} ${item.travel_type === "hotel" ? "rooms" : "seats"} left</div>
+                  <a href="${detailUrl}" class="btn btn-primary btn-sm">View &amp; book</a>
+                </div>
+              </article>`;
+          })
+          .join("");
+      } catch (err) {
+        countEl.textContent = "Unable to load results";
+        listEl.innerHTML = `<div class="alert-banner error">${TravelGo.escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    function resetFilters() {
+      selectedMode = "all";
+      document.querySelectorAll("#mode-filter-chips .chip-btn").forEach((c) => c.classList.toggle("active", c.dataset.mode === "all"));
+      document.getElementById("s-origin").value = "";
+      document.getElementById("s-destination").value = "";
+      document.getElementById("s-keyword").value = "";
+      document.getElementById("s-min-rating").value = "0";
+      document.getElementById("s-sort").value = "recommended";
+      priceSlider.value = "10000";
+      updatePriceLabel();
+      loadResults();
+    }
+
+    document.querySelectorAll("#mode-filter-chips .chip-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        selectedMode = btn.dataset.mode;
+        document.querySelectorAll("#mode-filter-chips .chip-btn").forEach((b) => b.classList.toggle("active", b === btn));
+        loadResults();
+      });
+    });
+
+    document.getElementById("search-top-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      loadResults();
+    });
+    document.getElementById("s-sort").addEventListener("change", loadResults);
+    document.getElementById("s-min-rating").addEventListener("change", loadResults);
+    document.getElementById("s-keyword").addEventListener("input", () => {
+      clearTimeout(window._kwTimer);
+      window._kwTimer = setTimeout(loadResults, 280);
+    });
+    priceSlider.addEventListener("input", updatePriceLabel);
+    priceSlider.addEventListener("change", loadResults);
+    document.getElementById("reset-filters-btn").addEventListener("click", resetFilters);
+
+    updatePriceLabel();
+    loadResults();
+  })();
+</script>
+{% endblock %}

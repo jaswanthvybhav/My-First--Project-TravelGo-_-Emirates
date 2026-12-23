@@ -1,0 +1,299 @@
+{% extends "base.html" %}
+{% block title %}{{ listing.title }} — TravelGo{% endblock %}
+
+{% block content %}
+<div class="container">
+  <div style="padding-top:24px;">
+    <a href="{{ url_for('search_page', type=listing.travel_type) }}" style="font-size:0.88rem;font-weight:600;color:var(--teal);">
+      ← Back to {{ listing.travel_type|capitalize }} results
+    </a>
+  </div>
+
+  <div class="detail-layout">
+    <div>
+      <img src="{{ listing.image }}" alt="{{ listing.title }}" class="detail-hero-img" />
+
+      <div class="surface-card">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:14px;">
+          <div>
+            <div style="display:flex;gap:8px;margin-bottom:10px;">
+              <span class="pill pill-teal">{{ listing.travel_type }}</span>
+              {% if listing.badge %}<span class="pill pill-accent">{{ listing.badge }}</span>{% endif %}
+            </div>
+            <h1 style="font-size:clamp(1.6rem,3vw,2.2rem);">{{ listing.title }}</h1>
+            <p style="margin:6px 0 0;color:var(--text-secondary);">{{ listing.operator }} · Ref <strong>{{ listing.code }}</strong> · {{ listing.cabin_or_class }}</p>
+          </div>
+          <div class="rating-chip" style="font-size:0.95rem;padding:6px 12px;">
+            ★ {{ "%.1f"|format(listing.rating) }} <span style="font-weight:500;opacity:0.8;">({{ listing.reviews_count }})</span>
+          </div>
+        </div>
+
+        <div class="route-line" style="padding:16px 18px;margin:18px 0;">
+          <div class="route-stop">
+            <strong style="font-size:1.15rem;">{{ listing.origin }}</strong>
+            <span>{{ listing.origin_code }} · {{ listing.departure_time }}</span>
+          </div>
+          <div class="route-mid" style="font-weight:600;">{{ listing.duration }} · {{ listing.stops or 'Direct' }}</div>
+          <div class="route-stop" style="text-align:right;">
+            <strong style="font-size:1.15rem;">{{ listing.destination }}</strong>
+            <span>{{ listing.destination_code }} · {{ listing.arrival_time }}</span>
+          </div>
+        </div>
+
+        <p style="color:var(--text-secondary);line-height:1.65;margin:0 0 18px;">{{ listing.description }}</p>
+
+        <h3 style="font-size:0.95rem;margin-bottom:10px;">Included Amenities</h3>
+        <div class="amenity-list">
+          {% for a in listing.amenities %}
+            <span class="amenity-tag" style="padding:6px 12px;font-size:0.82rem;">{{ a }}</span>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="surface-card">
+        <h3 style="font-size:1rem;margin-bottom:8px;">Flexible Cancellation &amp; Instant Alerts</h3>
+        <p style="margin:0;font-size:0.9rem;color:var(--text-secondary);">
+          Cancel &gt;72 hours before departure/check-in for a <strong>90% refund</strong>, 24–72 hours for <strong>75%</strong>, or under 24 hours for <strong>50%</strong>. Every booking and cancellation triggers an instant notification through TravelGo's Amazon SNS pipeline.
+        </p>
+      </div>
+    </div>
+
+    <!-- Sticky Booking Form -->
+    <aside class="surface-card booking-card">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:18px;">
+        <div>
+          <strong style="font-size:1.8rem;color:var(--navy-950);">₹{{ "{:,.0f}".format(listing.price) }}</strong>
+          <span style="font-size:0.84rem;color:var(--text-muted);">{{ 'per night' if listing.travel_type == 'hotel' else 'per traveller' }}</span>
+        </div>
+        <span class="pill {% if listing.available_units <= 10 %}pill-danger{% else %}pill-emerald{% endif %}" id="units-left-pill">
+          {{ listing.available_units }} left
+        </span>
+      </div>
+
+      <div id="booking-error" class="alert-banner error" style="display:none;"></div>
+
+      <form id="booking-form">
+        <div class="form-grid-2" style="margin-bottom:14px;">
+          <div class="field">
+            <label for="b-date">{{ 'Check-in date' if listing.travel_type == 'hotel' else 'Travel date' }}</label>
+            <input type="date" id="b-date" value="{{ initial_date }}" required />
+          </div>
+          {% if listing.travel_type == 'hotel' %}
+            <div class="field">
+              <label for="b-checkout">Check-out date</label>
+              <input type="date" id="b-checkout" required />
+            </div>
+          {% else %}
+            <div class="field">
+              <label for="b-guests">Travellers</label>
+              <select id="b-guests">
+                {% for n in range(1, [listing.available_units, 6]|min + 1) %}
+                  <option value="{{ n }}">{{ n }} {{ 'Traveller' if n == 1 else 'Travellers' }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          {% endif %}
+        </div>
+
+        {% if listing.travel_type == 'hotel' %}
+          <div class="field" style="margin-bottom:14px;">
+            <label for="b-guests">Rooms</label>
+            <select id="b-guests">
+              {% for n in range(1, [listing.available_units, 5]|min + 1) %}
+                <option value="{{ n }}">{{ n }} {{ 'Room' if n == 1 else 'Rooms' }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        {% endif %}
+
+        <div class="field" style="margin-bottom:14px;">
+          <label for="b-name">Lead Traveller Name</label>
+          <input type="text" id="b-name" value="{{ current_user.full_name if current_user else '' }}" placeholder="Full name as on ID" required />
+        </div>
+
+        <div class="form-grid-2" style="margin-bottom:14px;">
+          <div class="field">
+            <label for="b-email">Alert Email (SNS)</label>
+            <input type="email" id="b-email" value="{{ current_user.email if current_user else '' }}" placeholder="you@example.com" required />
+          </div>
+          <div class="field">
+            <label for="b-phone">Mobile Number</label>
+            <input type="tel" id="b-phone" value="{{ current_user.phone if current_user else '' }}" placeholder="+91 98..." />
+          </div>
+        </div>
+
+        <div class="field" style="margin-bottom:14px;">
+          <label for="b-requests">Special Requests (optional)</label>
+          <input type="text" id="b-requests" placeholder="Window seat, vegetarian meal, early check-in…" />
+        </div>
+
+        <div class="field" style="margin-bottom:6px;">
+          <label for="b-promo">Promo Code</label>
+          <div class="promo-inline">
+            <input type="text" id="b-promo" placeholder="TRAVEL10 / FIRST500" />
+            <button type="button" class="btn btn-outline btn-sm" id="apply-promo-btn">Apply</button>
+          </div>
+          <span id="promo-msg" style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;">Try <strong>TRAVEL10</strong> or <strong>FIRST500</strong></span>
+        </div>
+
+        <div class="fare-summary" id="fare-summary">
+          <div class="fare-row"><span>Calculating fare…</span><span>—</span></div>
+        </div>
+
+        {% if current_user %}
+          <button type="submit" class="btn btn-primary btn-lg btn-block" id="confirm-booking-btn" {% if listing.available_units == 0 %}disabled{% endif %}>
+            {{ 'Confirm &amp; Book Now' if listing.available_units > 0 else 'Sold Out' }}
+          </button>
+        {% else %}
+          <a href="{{ url_for('auth_page', mode='login', next=request.path) }}" class="btn btn-primary btn-lg btn-block" id="signin-to-book-btn">
+            Sign in to book
+          </a>
+          <p style="text-align:center;font-size:0.8rem;color:var(--text-muted);margin:10px 0 0;">Demo traveller: <code>arjun@travelgo.demo</code> / <code>Travel@123</code></p>
+        {% endif %}
+      </form>
+    </aside>
+  </div>
+</div>
+
+<!-- Booking Confirmation Modal -->
+<div class="modal-backdrop" id="confirm-modal">
+  <div class="modal" style="text-align:center;">
+    <span class="pill pill-emerald" style="margin-bottom:12px;">Booking Confirmed</span>
+    <h2 style="font-family:var(--font-display);font-size:1.85rem;margin-bottom:8px;">You're all set!</h2>
+    <p id="confirm-modal-copy" style="color:var(--text-secondary);margin-top:0;"></p>
+    <div style="background:var(--bg-page);border:1px solid var(--border);border-radius:var(--radius-sm);padding:16px;margin:18px 0;text-align:left;" id="confirm-modal-details"></div>
+    <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+      <a href="{{ url_for('bookings_page') }}" class="btn btn-primary">View My Bookings</a>
+      <button type="button" class="btn btn-outline" onclick="TravelGo.closeModal('confirm-modal')">Stay on page</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (() => {
+    const listingId = {{ listing.listing_id|tojson }};
+    const travelType = {{ listing.travel_type|tojson }};
+    const dateInput = document.getElementById("b-date");
+    const checkoutInput = document.getElementById("b-checkout");
+    const guestsInput = document.getElementById("b-guests");
+    const promoInput = document.getElementById("b-promo");
+    const promoMsg = document.getElementById("promo-msg");
+    const fareEl = document.getElementById("fare-summary");
+    const errEl = document.getElementById("booking-error");
+
+    if (checkoutInput && dateInput.value) {
+      const d = new Date(dateInput.value + "T00:00:00");
+      d.setDate(d.getDate() + 2);
+      checkoutInput.value = d.toISOString().split("T")[0];
+    }
+
+    function getNights() {
+      if (travelType !== "hotel" || !checkoutInput || !dateInput.value || !checkoutInput.value) return 1;
+      const diff = (new Date(checkoutInput.value) - new Date(dateInput.value)) / 86400000;
+      return diff >= 1 ? Math.round(diff) : 1;
+    }
+
+    async function refreshFare(showPromoFeedback = false) {
+      try {
+        const res = await TravelGo.api("/api/fare-preview", {
+          method: "POST",
+          body: JSON.stringify({
+            listing_id: listingId,
+            guests: Number(guestsInput.value || 1),
+            nights: getNights(),
+            promo_code: promoInput.value.trim(),
+          }),
+        });
+        const f = res.fare;
+        let html = `
+          <div class="fare-row">
+            <span>${TravelGo.formatINR(f.unit_price)} × ${f.quantity}${travelType === "hotel" ? ` room(s) × ${f.nights} night(s)` : " traveller(s)"}</span>
+            <span>${TravelGo.formatINR(f.subtotal)}</span>
+          </div>`;
+        if (f.discount > 0) {
+          html += `<div class="fare-row discount"><span>Promo (${TravelGo.escapeHtml(f.promo.code)})</span><span>−${TravelGo.formatINR(f.discount)}</span></div>`;
+        }
+        html += `<div class="fare-row"><span>GST (${f.tax_rate_percent}%)</span><span>${TravelGo.formatINR(f.taxes)}</span></div>`;
+        if (f.convenience_fee > 0) {
+          html += `<div class="fare-row"><span>Platform fee</span><span>${TravelGo.formatINR(f.convenience_fee)}</span></div>`;
+        }
+        html += `<div class="fare-row total"><span>Total Payable</span><span>${TravelGo.formatINR(f.total_amount)}</span></div>`;
+        fareEl.innerHTML = html;
+
+        if (showPromoFeedback) {
+          if (res.promo_error) {
+            promoMsg.style.color = "var(--danger)";
+            promoMsg.textContent = res.promo_error;
+          } else if (f.promo) {
+            promoMsg.style.color = "var(--emerald)";
+            promoMsg.textContent = `Applied ${f.promo.code}: ${f.promo.label}`;
+          }
+        }
+      } catch (err) {
+        fareEl.innerHTML = `<div class="fare-row" style="color:var(--danger);">${TravelGo.escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    guestsInput?.addEventListener("change", () => refreshFare(false));
+    dateInput?.addEventListener("change", () => {
+      if (checkoutInput && dateInput.value && checkoutInput.value <= dateInput.value) {
+        const d = new Date(dateInput.value + "T00:00:00");
+        d.setDate(d.getDate() + 1);
+        checkoutInput.value = d.toISOString().split("T")[0];
+      }
+      refreshFare(false);
+    });
+    checkoutInput?.addEventListener("change", () => refreshFare(false));
+    document.getElementById("apply-promo-btn")?.addEventListener("click", () => refreshFare(true));
+
+    document.getElementById("booking-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      errEl.style.display = "none";
+      const btn = document.getElementById("confirm-booking-btn");
+      if (!btn) return;
+      btn.disabled = true;
+      const orig = btn.textContent;
+      btn.textContent = "Confirming booking…";
+
+      try {
+        const res = await TravelGo.api("/api/bookings", {
+          method: "POST",
+          body: JSON.stringify({
+            listing_id: listingId,
+            travel_date: dateInput.value,
+            check_out_date: checkoutInput ? checkoutInput.value : "",
+            guests: Number(guestsInput.value || 1),
+            lead_passenger: document.getElementById("b-name").value.trim(),
+            contact_email: document.getElementById("b-email").value.trim(),
+            contact_phone: document.getElementById("b-phone").value.trim(),
+            special_requests: document.getElementById("b-requests").value.trim(),
+            promo_code: promoInput.value.trim(),
+          }),
+        });
+        const b = res.booking;
+        document.getElementById("confirm-modal-copy").textContent =
+          `Your confirmation alert has been ${res.notification?.delivery_status === "PUBLISHED" ? "published via Amazon SNS" : "dispatched via TravelGo SNS simulator"} to ${b.contact_email}.`;
+        document.getElementById("confirm-modal-details").innerHTML = `
+          <div class="fare-row"><span>PNR Reference</span><strong>${TravelGo.escapeHtml(b.pnr)}</strong></div>
+          <div class="fare-row"><span>Itinerary</span><span>${TravelGo.escapeHtml(b.title)}</span></div>
+          <div class="fare-row"><span>Date</span><span>${TravelGo.escapeHtml(b.travel_date)}</span></div>
+          <div class="fare-row total"><span>Total Paid</span><span>${TravelGo.formatINR(b.total_amount)}</span></div>`;
+        TravelGo.openModal("confirm-modal");
+        TravelGo.refreshNotificationsBadge();
+        TravelGo.toast(`Booking confirmed — PNR ${b.pnr}`, "success");
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.style.display = "block";
+        TravelGo.toast(err.message, "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = orig;
+      }
+    });
+
+    refreshFare(false);
+  })();
+</script>
+{% endblock %}

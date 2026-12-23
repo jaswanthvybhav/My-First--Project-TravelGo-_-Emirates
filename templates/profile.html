@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block title %}Profile &amp; Alerts — TravelGo{% endblock %}
+
+{% block content %}
+<section class="page-banner">
+  <div class="container" style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;">
+    <div>
+      <span class="eyebrow">Account Settings</span>
+      <h1>{{ current_user.full_name }}</h1>
+      <p>{{ current_user.email }} · Role: <strong style="text-transform:capitalize;">{{ current_user.role }}</strong></p>
+    </div>
+    <button type="button" class="btn btn-outline" id="logout-btn">Sign out</button>
+  </div>
+</section>
+
+<section class="container" style="padding:34px 24px 72px;">
+  <div class="detail-layout" style="padding:0;">
+    <div class="surface-card">
+      <h2 style="font-family:var(--font-display);font-size:1.5rem;margin-bottom:18px;">Traveller Profile &amp; SNS Preferences</h2>
+      <form id="profile-form">
+        <div class="field" style="margin-bottom:14px;">
+          <label for="p-name">Full Name</label>
+          <input type="text" id="p-name" value="{{ current_user.full_name }}" required />
+        </div>
+        <div class="form-grid-2" style="margin-bottom:14px;">
+          <div class="field">
+            <label for="p-phone">Mobile Number</label>
+            <input type="tel" id="p-phone" value="{{ current_user.phone }}" />
+          </div>
+          <div class="field">
+            <label for="p-city">Home City</label>
+            <input type="text" id="p-city" value="{{ current_user.home_city }}" />
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:var(--radius-sm);background:var(--bg-page);border:1px solid var(--border);margin-bottom:18px;">
+          <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:0.9rem;">
+            <input type="checkbox" id="p-email-alerts" {% if current_user.sns_email_alerts %}checked{% endif %} style="accent-color:var(--accent);" />
+            <span><strong>SNS Email Alerts</strong> — Confirmations, cancellations &amp; refund updates</span>
+          </label>
+          <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:0.9rem;">
+            <input type="checkbox" id="p-sms-alerts" {% if current_user.sns_sms_alerts %}checked{% endif %} style="accent-color:var(--accent);" />
+            <span><strong>SNS SMS Preference</strong> — Instant boarding reminders (when subscribed)</span>
+          </label>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <button type="submit" class="btn btn-primary" id="save-profile-btn">Save Preferences</button>
+          <button type="button" class="btn btn-navy" id="test-sns-btn">Send Test SNS Alert</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="surface-card">
+      <h2 style="font-family:var(--font-display);font-size:1.5rem;margin-bottom:16px;">Recent SNS Notifications</h2>
+      <div id="profile-notifs"><div class="skeleton" style="height:100px;"></div></div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (() => {
+    async function loadNotifs() {
+      const container = document.getElementById("profile-notifs");
+      try {
+        const res = await TravelGo.api("/api/notifications");
+        if (!res.notifications.length) {
+          container.innerHTML = `<p style="color:var(--text-muted);">No alerts yet. Click <strong>Send Test SNS Alert</strong> to test the notification pipeline.</p>`;
+          return;
+        }
+        container.innerHTML = res.notifications
+          .slice(0, 8)
+          .map((n) => {
+            const ev = TravelGo.eventLabel(n.event_type);
+            return `
+              <div class="notif-item">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <span class="pill ${ev.cls}">${TravelGo.escapeHtml(ev.text)}</span>
+                  <span style="font-size:0.72rem;color:var(--text-muted);">${TravelGo.escapeHtml(n.delivery_status)}</span>
+                </div>
+                <h4>${TravelGo.escapeHtml(n.subject)}</h4>
+                <p>${TravelGo.escapeHtml(n.message)}</p>
+              </div>`;
+          })
+          .join("");
+      } catch (err) {
+        container.innerHTML = `<div class="alert-banner error">${TravelGo.escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    document.getElementById("profile-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const res = await TravelGo.api("/api/profile", {
+          method: "PUT",
+          body: JSON.stringify({
+            full_name: document.getElementById("p-name").value.trim(),
+            phone: document.getElementById("p-phone").value.trim(),
+            home_city: document.getElementById("p-city").value.trim(),
+            sns_email_alerts: document.getElementById("p-email-alerts").checked,
+            sns_sms_alerts: document.getElementById("p-sms-alerts").checked,
+          }),
+        });
+        TravelGo.toast(res.message, "success");
+      } catch (err) {
+        TravelGo.toast(err.message, "error");
+      }
+    });
+
+    document.getElementById("test-sns-btn").addEventListener("click", async () => {
+      try {
+        const res = await TravelGo.api("/api/notifications/test", { method: "POST" });
+        TravelGo.toast(res.message, "success");
+        TravelGo.refreshNotificationsBadge();
+        loadNotifs();
+      } catch (err) {
+        TravelGo.toast(err.message, "error");
+      }
+    });
+
+    loadNotifs();
+  })();
+</script>
+{% endblock %}
